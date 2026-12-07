@@ -4,6 +4,7 @@ import com.af.igor.prepcd.MainApp;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.usermodel.XSSFCell;
+import org.apache.poi.xssf.usermodel.XSSFRow;
 
 /**
  * Created by ede on 30.08.2016.
@@ -46,6 +47,22 @@ public class MachineExcelParser extends ExcelParser {
     public String getMPlans() {
         String mPlans = String.format("%s", sheet.getRow(19).getCell(7));
         return mPlans;
+    }
+
+    public void setMPlans(String mPlans) {
+        XSSFRow row = sheet.getRow(19) == null ? sheet.createRow(19) : sheet.getRow(19);
+        XSSFCell cell = row.getCell(7) == null ? row.createCell(7) : row.getCell(7);
+        cell.setCellType(CellType.STRING);
+        cell.setCellValue(mPlans);
+        writeXLS();
+    }
+
+    public boolean isMPlansEmpty() {
+        if (sheet.getRow(19) == null) return true;
+
+        XSSFCell cell = sheet.getRow(19).getCell(7);
+        return cell == null || cell.getCellType() == CellType.BLANK
+                || cell.toString().trim().isEmpty();
     }
 
     public void fillInMachineXls() {

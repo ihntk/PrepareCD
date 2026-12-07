@@ -34,6 +34,7 @@ public class Machine {
     private Properties confFileProperty = new Properties();
     private String machineCodePure;
     private String machineCode;
+    private String machinePlans;
     private HashMap<String, String> propertyElements = new HashMap<>();
     private String luxPathString;
     private final String machineXlsName;
@@ -46,6 +47,10 @@ public class Machine {
 
     public String getMachineCode() {
         return machineCode;
+    }
+
+    public String getMachinePlans() {
+        return machinePlans;
     }
 
     public AdditionalOptions getAdditionalOption() {
@@ -112,6 +117,12 @@ public class Machine {
         saveConfigFile();
     }
 
+    public boolean setMachinePlans(String machinePlans) {
+        this.machinePlans = machinePlans == null ? "" : machinePlans;
+        propertyElements.put("machinePlans", this.machinePlans);
+        return saveConfigFile();
+    }
+
     public Machine(String machineName) throws IOException {
         this.machineName = machineName;
         remoteMachinePathString = app.H_MACHINES + machineName + "/";
@@ -162,6 +173,10 @@ public class Machine {
             if (confFileProperty.containsKey("additionalOption")) {
                 additionalOption = AdditionalOptions.valueOf(confFileProperty.getProperty("additionalOption"));
                 propertyElements.put("additionalOption", additionalOption.getText());
+            }
+            if (confFileProperty.containsKey("machinePlans")) {
+                machinePlans = confFileProperty.getProperty("machinePlans");
+                propertyElements.put("machinePlans", machinePlans);
             }
         } catch (FileNotFoundException e) {
             e.printStackTrace();

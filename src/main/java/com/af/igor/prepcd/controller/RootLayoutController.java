@@ -21,6 +21,9 @@ public class RootLayoutController {
     private MenuItem renameAllDrawingsFiles;
 
     @FXML
+    private MenuItem editMachinePlans;
+
+    @FXML
     private RadioMenuItem generalModeMenuItem;
 
     @FXML
@@ -100,6 +103,16 @@ public class RootLayoutController {
 
     public void disableRenameAllDrawingsFiles() {
         renameAllDrawingsFiles.setDisable(true);
+    }
+
+    public void enableEditMachinePlans() {
+        editMachinePlans.setDisable(false);
+    }
+
+    @FXML
+    public void handleEditMachinePlans() throws IOException {
+        if (getMachine() == null) return;
+        app.getGui().getController().editMachinePlans();
     }
 
     @FXML

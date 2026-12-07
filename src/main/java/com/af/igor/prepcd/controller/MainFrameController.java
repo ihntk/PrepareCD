@@ -16,6 +16,7 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -27,10 +28,15 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static com.af.igor.prepcd.MainApp.*;
 
 public class MainFrameController {
+
+    private static final int NO_XLS_CANCEL = 0;
+    private static final int NO_XLS_CREATE_XLS = 1;
+    private static final int NO_XLS_MANUAL = 2;
 
     private MainApp app = MainApp.getInstance();
     private PrepareCD application;
@@ -296,9 +302,11 @@ public class MainFrameController {
         setTargetLabel("Xls");
         app.logger.log("target is: xls");
         resetControlsDefault();
+        applySavedPlansToXlsIfNeeded();
         if (!getMachine().copyMachineXlsIfNotExist())
             hostServices.showDocument(getMachine().getMachinePathString() + getMachine().getMachineXlsName());
         else {
+            applySavedPlansToXlsIfNeeded();
             app.initMachineExcelParser();
             machineExcelParser.fillInMachineXls();
             hostServices.showDocument(getMachine().getMachinePathString() + getMachine().getMachineXlsName());
@@ -315,50 +323,67 @@ public class MainFrameController {
         app.logger.log("target is: machine");
         resetControlsDefault();
 
+        boolean manualPlans = false;
         if (!app.isMachineXlsExist()) {
-            status.setText("You haven't xls file yet! You could correct this now");
-            handleXls();
-            status.setText("You can continue process machine just pressing Machine button");
-        } else {
-
-            targetFileName = null;
-            application.getRootLayoutController().enableRenameAllDrawingsFiles();
-            copyHere.setDisable(false);
-            ok.setDisable(false);
-            f4Button.setText("Apragaz");
-            f4Button.setDisable(false);
-            status.setText("Copy base drawings for " + getMachine().getMachineType() + ". Then press ok");
-            app.openWithFileMan("--t --l=\"" + getMachine().getMachinePathString() + "\"", "--t --r=\"" + getMachine().getRemoteMachinePathString() + DRAWINGS_DIR + "\"");
-
-            String currentStatus = status.getText();
-            basePlanDirFS.getFiles(Paths.get(getMachine().getMachinePathString()));     //???
-            refreshMachinePlansList();
-            fillLanguagesLabel();
-
-            if (!app.isOfflineMode()) {
-                remoteMachineDirFS.getFiles(Paths.get(app.PLANS));
-
-                machineDir.setOnMouseClicked(mouseEvent -> {
-                    try {
-                        String planName = machineDir.getSelectionModel().getSelectedItem().toString().trim();
-                        if (planName.length() > 3) {
-                            planName = planName.split("-")[0];
-                            int machCodeIndex = planName.indexOf(app.getMachineCode());
-                            if (machCodeIndex > 0)
-                                planName = planName.substring(0, machCodeIndex);
-                        }
-                        status.setText(currentStatus + "   " + planName);
-                        remoteMachineDirFS.getFiles(Paths.get(app.PLANS, BaseDrawingPaths.valueOf(planName).toString()));
-                    } catch (IOException e) {
-                        app.logger.log("Wrong plan name");
-                    }
-                });
+            if (!hasSavedMachinePlans()) {
+                int action = askNoXlsAction();
+                if (action == NO_XLS_CANCEL) {
+                    return;
+                }
+                if (action == NO_XLS_CREATE_XLS) {
+                    status.setText("You haven't xls file yet! You could correct this now");
+                    handleXls();
+                    status.setText("You can continue process machine just pressing Machine button");
+                    return;
+                }
+                if (!editMachinePlans()) {
+                    return;
+                }
             }
+            manualPlans = !app.isMachineXlsExist();
+        }
+        applySavedPlansToXlsIfNeeded();
+
+        targetFileName = null;
+        application.getRootLayoutController().enableRenameAllDrawingsFiles();
+        copyHere.setDisable(false);
+        ok.setDisable(false);
+        f4Button.setText("Apragaz");
+        f4Button.setDisable(false);
+        status.setText("Copy base drawings for " + getMachine().getMachineType()
+                + (manualPlans ? " (plans are taken from machine config, xls is absent)" : "")
+                + ". Then press ok");
+        app.openWithFileMan("--t --l=\"" + getMachine().getMachinePathString() + "\"", "--t --r=\"" + getMachine().getRemoteMachinePathString() + DRAWINGS_DIR + "\"");
+
+        String currentStatus = status.getText();
+        basePlanDirFS.getFiles(Paths.get(getMachine().getMachinePathString()));     //???
+        refreshMachinePlansList();
+        fillLanguagesLabel();
+
+        if (!app.isOfflineMode()) {
+            remoteMachineDirFS.getFiles(Paths.get(app.PLANS));
+
+            machineDir.setOnMouseClicked(mouseEvent -> {
+                try {
+                    String planName = machineDir.getSelectionModel().getSelectedItem().toString().trim();
+                    if (planName.length() > 3) {
+                        planName = planName.split("-")[0];
+                        int machCodeIndex = planName.indexOf(app.getMachineCode());
+                        if (machCodeIndex > 0)
+                            planName = planName.substring(0, machCodeIndex);
+                    }
+                    status.setText(currentStatus + "   " + planName);
+                    remoteMachineDirFS.getFiles(Paths.get(app.PLANS, BaseDrawingPaths.valueOf(planName).toString()));
+                } catch (IOException e) {
+                    app.logger.log("Wrong plan name");
+                }
+            });
         }
     }
 
     @FXML
     private void handleCD() throws IOException {
+        applySavedPlansToXlsIfNeeded();
         if (!app.isMachineXlsExist()) {
             status.setText("You haven't xls file yet! You could correct this now");
             handleXls();
@@ -682,6 +707,7 @@ public class MainFrameController {
         cdButton.setDisable(false);
         application.getRootLayoutController().enableMenu();
         resetControlsDefault();
+        application.getRootLayoutController().enableEditMachinePlans();
 
         remoteMachineDir.setOnMouseClicked(new EventHandler<MouseEvent>() {
             @Override
@@ -728,6 +754,99 @@ public class MainFrameController {
         }
 
         return fileName;
+    }
+
+    private int askNoXlsAction() {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle("XLS file is absent");
+        alert.setHeaderText("Machine xls file " + getMachine().getMachineXlsName() + " doesn't exist");
+        alert.setContentText("What do you want to do?");
+
+        ButtonType createXls = new ButtonType("Create XLS", ButtonBar.ButtonData.OK_DONE);
+        ButtonType setupManually = new ButtonType("Set up manually", ButtonBar.ButtonData.OTHER);
+        ButtonType cancel = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
+        alert.getButtonTypes().setAll(createXls, setupManually, cancel);
+
+        application.positionDialog(alert);
+        Optional<ButtonType> result = alert.showAndWait();
+
+        if (result.isEmpty() || result.get() == cancel) return NO_XLS_CANCEL;
+        if (result.get() == createXls) return NO_XLS_CREATE_XLS;
+        return NO_XLS_MANUAL;
+    }
+
+    public boolean editMachinePlans() throws IOException {
+        List<CheckBox> checkBoxes = new ArrayList<>();
+        VBox box = new VBox(5);
+        String effectivePlans = getEffectiveMachinePlans();
+        List<String> selected = effectivePlans.isBlank()
+                ? Collections.emptyList()
+                : Arrays.asList(effectivePlans.split("\\+"));
+
+        for (BaseDrawingPaths plan : BaseDrawingPaths.values()) {
+            if (!plan.name().startsWith("M")) continue;
+
+            CheckBox checkBox = new CheckBox(plan.name());
+            checkBox.setSelected(selected.stream().map(String::trim).anyMatch(plan.name()::equals));
+            checkBoxes.add(checkBox);
+            box.getChildren().add(checkBox);
+        }
+
+        ScrollPane scrollPane = new ScrollPane(box);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setPrefHeight(300);
+
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle("Machine plans");
+        alert.setHeaderText("Select machine plans for " + getMachine().getMachineName());
+        alert.getDialogPane().setContent(scrollPane);
+        application.positionDialog(alert);
+
+        Optional<ButtonType> result = alert.showAndWait();
+        if (result.isEmpty() || result.get() != ButtonType.OK) return false;
+
+        String plans = checkBoxes.stream()
+                .filter(CheckBox::isSelected)
+                .map(CheckBox::getText)
+                .collect(Collectors.joining("+"));
+
+        if (app.isMachineXlsExist()) {
+            app.initMachineExcelParser();
+            machineExcelParser.setMPlans(plans);
+            getMachine().setMachinePlans("");
+        } else {
+            getMachine().setMachinePlans(plans);
+        }
+        refreshMachinePlansList();
+        return true;
+    }
+
+    private String getEffectiveMachinePlans() {
+        if (app.isMachineXlsExist()) {
+            app.initMachineExcelParser();
+            if (!machineExcelParser.isMPlansEmpty()) return machineExcelParser.getMPlans();
+        }
+        String machinePlans = getMachine().getMachinePlans();
+        return machinePlans == null ? "" : machinePlans;
+    }
+
+    private boolean hasSavedMachinePlans() {
+        String machinePlans = getMachine().getMachinePlans();
+        return machinePlans != null && !machinePlans.isBlank();
+    }
+
+    private void applySavedPlansToXlsIfNeeded() {
+        if (!hasSavedMachinePlans() || !app.isMachineXlsExist()) return;
+
+        String savedPlans = getMachine().getMachinePlans();
+        app.initMachineExcelParser();
+        if (machineExcelParser.isMPlansEmpty()) {
+            machineExcelParser.setMPlans(savedPlans);
+            app.logger.log("Machine plans from config are written to xls H20");
+        } else {
+            app.logger.log("Xls already contains machine plans, config value is ignored");
+        }
+        getMachine().setMachinePlans("");
     }
 
     private void processApragaz() throws IOException {
@@ -779,17 +898,26 @@ public class MainFrameController {
             return;
         }
 
-        app.initMachineExcelParser();
-        String mPlans = machineExcelParser.getMPlans();
-
-        for (String mPlan : mPlans.split("\\+")) {
-            machinePlanList.add("   " + mPlan.trim() + "-");
+        String mPlans;
+        if (app.isMachineXlsExist()) {
+            app.initMachineExcelParser();
+            mPlans = machineExcelParser.getMPlans();
+        } else {
+            mPlans = getMachine().getMachinePlans();
         }
 
-        if (currentTarget == Targets.CD) {
+        if (mPlans != null && !mPlans.isBlank()) {
+            for (String mPlan : mPlans.split("\\+")) {
+                if (mPlan.isBlank()) continue;
+                machinePlanList.add("   " + mPlan.trim() + "-");
+            }
+        }
+
+        if (currentTarget == Targets.CD && app.isMachineXlsExist()) {
             String cdPlans = machineExcelParser.getCdPlans();
 
             for (String cdPlan : cdPlans.split(",")) {
+                if (cdPlan.isBlank()) continue;
                 machinePlanList.add("   " + cdPlan.trim());
             }
         }
