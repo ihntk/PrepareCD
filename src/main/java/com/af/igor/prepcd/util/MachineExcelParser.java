@@ -49,22 +49,6 @@ public class MachineExcelParser extends ExcelParser {
         return mPlans;
     }
 
-    public void setMPlans(String mPlans) {
-        XSSFRow row = sheet.getRow(19) == null ? sheet.createRow(19) : sheet.getRow(19);
-        XSSFCell cell = row.getCell(7) == null ? row.createCell(7) : row.getCell(7);
-        cell.setCellType(CellType.STRING);
-        cell.setCellValue(mPlans);
-        writeXLS();
-    }
-
-    public boolean isMPlansEmpty() {
-        if (sheet.getRow(19) == null) return true;
-
-        XSSFCell cell = sheet.getRow(19).getCell(7);
-        return cell == null || cell.getCellType() == CellType.BLANK
-                || cell.toString().trim().isEmpty();
-    }
-
     public void fillInMachineXls() {
         XSSFCell machineNameCell = getCell(new CellReference("H3"));
         machineNameCell.setCellType(CellType.STRING);
@@ -73,6 +57,14 @@ public class MachineExcelParser extends ExcelParser {
         String sgBar = MainApp.getGui().getController().getSgBarString();
         if (!sgBar.equals("")) {
             getCell(new CellReference("D1")).setCellValue(sgBar);
+        }
+
+        String mPlans = MainApp.getMachine().getMPlans();
+        if (mPlans != null && !mPlans.isBlank()) {
+            XSSFRow row = sheet.getRow(19) == null ? sheet.createRow(19) : sheet.getRow(19);
+            XSSFCell cell = row.getCell(7) == null ? row.createCell(7) : row.getCell(7);
+            cell.setCellType(CellType.STRING);
+            cell.setCellValue(mPlans);
         }
 
         writeXLS();

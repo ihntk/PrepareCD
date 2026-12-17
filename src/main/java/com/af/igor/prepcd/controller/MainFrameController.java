@@ -302,13 +302,12 @@ public class MainFrameController {
         setTargetLabel("Xls");
         app.logger.log("target is: xls");
         resetControlsDefault();
-        applySavedPlansToXlsIfNeeded();
         if (!getMachine().copyMachineXlsIfNotExist())
             hostServices.showDocument(getMachine().getMachinePathString() + getMachine().getMachineXlsName());
         else {
-            applySavedPlansToXlsIfNeeded();
             app.initMachineExcelParser();
             machineExcelParser.fillInMachineXls();
+            getMachine().setMPlans("");
             hostServices.showDocument(getMachine().getMachinePathString() + getMachine().getMachineXlsName());
             hostServices.showDocument(getMachine().getMachinePathString() + getMachine().getLuxFileName());
         }
@@ -325,7 +324,7 @@ public class MainFrameController {
 
         boolean manualPlans = false;
         if (!app.isMachineXlsExist()) {
-            if (!hasSavedMachinePlans()) {
+            if (!hasSavedMPlans()) {
                 int action = askNoXlsAction();
                 if (action == NO_XLS_CANCEL) {
                     return;
@@ -342,7 +341,6 @@ public class MainFrameController {
             }
             manualPlans = !app.isMachineXlsExist();
         }
-        applySavedPlansToXlsIfNeeded();
 
         targetFileName = null;
         application.getRootLayoutController().enableRenameAllDrawingsFiles();
@@ -383,7 +381,6 @@ public class MainFrameController {
 
     @FXML
     private void handleCD() throws IOException {
-        applySavedPlansToXlsIfNeeded();
         if (!app.isMachineXlsExist()) {
             status.setText("You haven't xls file yet! You could correct this now");
             handleXls();
@@ -776,12 +773,14 @@ public class MainFrameController {
     }
 
     public boolean editMachinePlans() throws IOException {
+        if (app.isMachineXlsExist()) return false;
+
         List<CheckBox> checkBoxes = new ArrayList<>();
         VBox box = new VBox(5);
-        String effectivePlans = getEffectiveMachinePlans();
-        List<String> selected = effectivePlans.isBlank()
+        String savedPlans = getMachine().getMPlans();
+        List<String> selected = savedPlans == null || savedPlans.isBlank()
                 ? Collections.emptyList()
-                : Arrays.asList(effectivePlans.split("\\+"));
+                : Arrays.asList(savedPlans.split("\\s*\\+\\s*"));
 
         for (BaseDrawingPaths plan : BaseDrawingPaths.values()) {
             if (!plan.name().startsWith("M")) continue;
@@ -808,45 +807,16 @@ public class MainFrameController {
         String plans = checkBoxes.stream()
                 .filter(CheckBox::isSelected)
                 .map(CheckBox::getText)
-                .collect(Collectors.joining("+"));
+                .collect(Collectors.joining(" + "));
 
-        if (app.isMachineXlsExist()) {
-            app.initMachineExcelParser();
-            machineExcelParser.setMPlans(plans);
-            getMachine().setMachinePlans("");
-        } else {
-            getMachine().setMachinePlans(plans);
-        }
+        getMachine().setMPlans(plans);
         refreshMachinePlansList();
         return true;
     }
 
-    private String getEffectiveMachinePlans() {
-        if (app.isMachineXlsExist()) {
-            app.initMachineExcelParser();
-            if (!machineExcelParser.isMPlansEmpty()) return machineExcelParser.getMPlans();
-        }
-        String machinePlans = getMachine().getMachinePlans();
-        return machinePlans == null ? "" : machinePlans;
-    }
-
-    private boolean hasSavedMachinePlans() {
-        String machinePlans = getMachine().getMachinePlans();
-        return machinePlans != null && !machinePlans.isBlank();
-    }
-
-    private void applySavedPlansToXlsIfNeeded() {
-        if (!hasSavedMachinePlans() || !app.isMachineXlsExist()) return;
-
-        String savedPlans = getMachine().getMachinePlans();
-        app.initMachineExcelParser();
-        if (machineExcelParser.isMPlansEmpty()) {
-            machineExcelParser.setMPlans(savedPlans);
-            app.logger.log("Machine plans from config are written to xls H20");
-        } else {
-            app.logger.log("Xls already contains machine plans, config value is ignored");
-        }
-        getMachine().setMachinePlans("");
+    private boolean hasSavedMPlans() {
+        String mPlans = getMachine().getMPlans();
+        return mPlans != null && !mPlans.isBlank();
     }
 
     private void processApragaz() throws IOException {
@@ -903,11 +873,11 @@ public class MainFrameController {
             app.initMachineExcelParser();
             mPlans = machineExcelParser.getMPlans();
         } else {
-            mPlans = getMachine().getMachinePlans();
+            mPlans = getMachine().getMPlans();
         }
 
         if (mPlans != null && !mPlans.isBlank()) {
-            for (String mPlan : mPlans.split("\\+")) {
+            for (String mPlan : mPlans.split("\\s*\\+\\s*")) {
                 if (mPlan.isBlank()) continue;
                 machinePlanList.add("   " + mPlan.trim() + "-");
             }
